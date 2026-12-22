@@ -2,8 +2,10 @@
 
 #include "message.hpp"
 
+#ifndef ARDUINO_ARCH_RP2040
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#endif
 
 #include <array>
 #include <cstdint>
@@ -41,6 +43,7 @@ struct NciEvent {
 };
 
 // ---------------------------------------------------------------------------
+#ifndef ARDUINO_ARCH_RP2040
 // FreeRTOS RAII Helpers
 // ---------------------------------------------------------------------------
 
@@ -155,3 +158,5 @@ private:
     SemaphoreHandle_t mutex_      = nullptr;
     SemaphoreHandle_t data_avail_ = nullptr;
 };
+
+#endif

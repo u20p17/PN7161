@@ -1,5 +1,6 @@
 #include "pn7160.hpp"
 
+#ifndef ARDUINO_ARCH_RP2040
 #include "esp_check.h"
 #include "esp_err.h"
 #include "esp_log.h"
@@ -18,6 +19,16 @@ PN7160_NCI::PN7160_NCI(IPN7160Transport& transport)
         ESP_LOGE(TAG, "Failed to create event ring buffer");
     }
 }
+#else
+#include <Arduino.h>
+#define ESP_LOGE(...)
+#define ESP_LOGW(...)
+#define ESP_LOGI(...)
+#define ESP_RETURN_ON_ERROR(expr, ...) do { const auto err = (expr); if (err != ESP_OK) return err; } while (0)
+#define pdMS_TO_TICKS(ms) (ms)
+#define vTaskDelay(ms) delay(ms)
+PN7160_NCI::PN7160_NCI(IPN7160Transport& transport) : transport_(transport) {}
+#endif
 
 PN7160_NCI::~PN7160_NCI() {
     stop();
@@ -52,7 +63,7 @@ esp_err_t PN7160_NCI::initialize() {
         NciMessage cmd, rsp;
         cmd.build(nci::PKT_MT_CTRL_COMMAND, nci::PROPRIETARY_GID, nci::CORE_SET_CONFIG_OID);
         ret = send_command_wait_response(cmd, rsp, nci::PN7160_INIT_TIMEOUT_MS);
-        if (ret == ESP_FAIL) return ESP_FAIL;
+        if (ret < 0) return ret;
         if (ret != nci::STATUS_OK) {
             ESP_LOGW(TAG, "Proprietary extensions not activated (NCI Status=0x%02X).", ret);
         } else {
@@ -67,6 +78,7 @@ esp_err_t PN7160_NCI::initialize() {
     ESP_LOGI(TAG, "PN7160 Initialized Successfully");
     return ESP_OK;
 }
+#ifndef ARDUINO_ARCH_RP2040
 
 esp_err_t PN7160_NCI::start() {
     if (task_handle_) return ESP_ERR_INVALID_STATE;
@@ -108,6 +120,7 @@ void PN7160_NCI::shutdown() {
 // =============================================================================
 // NCI Packet Read / Write
 // =============================================================================
+#endif
 
 esp_err_t PN7160_NCI::read_nci_packet(NciMessage& msg, uint32_t timeout_ms) {
     msg.clear();
@@ -141,6 +154,7 @@ esp_err_t PN7160_NCI::write_nci_packet(const NciMessage& msg) {
     if (msg.empty() || msg.size() > nci::NCI_MAX_PACKET_SIZE) return ESP_ERR_INVALID_ARG;
     return transport_.write(msg.data(), msg.size());
 }
+#ifndef ARDUINO_ARCH_RP2040
 
 // =============================================================================
 // Synchronous Exchange
@@ -231,6 +245,8 @@ std::expected<std::vector<uint8_t>, esp_err_t> PN7160_NCI::send_apdu_sync(
     return promise_.result.get_payload_copy();
 }
 
+#endif
+
 esp_err_t PN7160_NCI::send_data_packet(const NciMessage& data_pkt) {
     if (data_pkt.get_mt() != nci::PKT_MT_DATA) return ESP_ERR_INVALID_ARG;
     return write_nci_packet(data_pkt);
@@ -287,7 +303,13 @@ esp_err_t PN7160_NCI::core_reset(bool reset_config) {
 
 esp_err_t PN7160_NCI::core_init() {
     NciMessage cmd, rsp;
+#ifdef ARDUINO_ARCH_RP2040
+    // NCI 2.0 feature enable bitmap, matching the RP2040 PN7160 stack.
+    constexpr uint8_t features[] = {0, 0};
+    cmd.build(nci::PKT_MT_CTRL_COMMAND, nci::CORE_GID, nci::CORE_INIT_OID, features);
+#else
     cmd.build(nci::PKT_MT_CTRL_COMMAND, nci::CORE_GID, nci::CORE_INIT_OID);
+#endif
     esp_err_t status = send_command_wait_response(cmd, rsp, nci::PN7160_INIT_TIMEOUT_MS);
     return status;
 }
@@ -342,8 +364,14 @@ esp_err_t PN7160_NCI::rf_deactivate(uint8_t type) {
 esp_err_t PN7160_NCI::rf_iso_dep_presence_check() {
     if (!initialized_.load()) return ESP_ERR_INVALID_STATE;
     NciMessage cmd(nci::PKT_MT_CTRL_COMMAND, nci::RF_GID, nci::RF_ISO_DEP_NAK_PRESENCE_OID);
+#ifdef ARDUINO_ARCH_RP2040
+    NciMessage rsp;
+    return send_command_wait_response(cmd, rsp);
+#else
     return write_nci_packet(cmd);
+#endif
 }
+#ifndef ARDUINO_ARCH_RP2040
 
 // =============================================================================
 // App-facing event queue
@@ -363,10 +391,12 @@ esp_err_t PN7160_NCI::get_event(NciEvent& event, uint32_t timeout_ms) {
     }
     return ESP_ERR_INVALID_STATE;
 }
+#endif
 
 uint16_t PN7160_NCI::get_firmware_version() const {
     return fw_version_[1] << 8 | fw_version_[2];
 }
+#ifndef ARDUINO_ARCH_RP2040
 
 // =============================================================================
 // Task-runner dispatch helpers
@@ -522,3 +552,5 @@ void PN7160_NCI::task_runner() {
     ESP_LOGI(TAG, "PN7160 task runner stopping.");
     task_running_.store(false);
 }
+
+#endif

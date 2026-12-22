@@ -1,3 +1,4 @@
+#ifndef ARDUINO_ARCH_RP2040
 #include "esp_idf_version.h"
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
 #include "i2c.hpp"
@@ -132,4 +133,6 @@ void PN7160_I2C::set_ven(bool enabled) {
         vTaskDelay(delay_ticks(10));
     }
 }
+#endif
+
 #endif

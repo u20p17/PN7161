@@ -1,3 +1,4 @@
+#ifndef ARDUINO_ARCH_RP2040
 #include "spi.hpp"
 
 #include "driver/gpio.h"
@@ -338,3 +339,5 @@ void IRAM_ATTR PN7160_SPI::isr_handler(void* arg) {
     xSemaphoreGiveFromISR(self->irq_sem_, &woken);
     if (woken == pdTRUE) portYIELD_FROM_ISR();
 }
+
+#endif

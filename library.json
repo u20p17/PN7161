@@ -7,11 +7,12 @@
         "espidf"
     ],
     "platforms": [
-        "espressif32"
+        "espressif32",
+        "raspberrypi"
     ],
     "build": {
         "includeDir": "include",
         "srcDir": "src"
     },
-    "description": "Native ESP-IDF PN7160/PN7161 NCI driver with SPI and I2C transports"
+    "description": "Arduino-Pico and ESP-IDF PN7160/PN7161 NCI driver with SPI and I2C transports"
 }

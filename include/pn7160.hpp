@@ -2,8 +2,10 @@
 
 #include "transport.hpp"
 
+#ifndef ARDUINO_ARCH_RP2040
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#endif
 
 #include <atomic>
 #include <span>
@@ -16,6 +18,7 @@
 // ---------------------------------------------------------------------------
 // Zero-Allocation Direct-to-Task Promise
 // ---------------------------------------------------------------------------
+#ifndef ARDUINO_ARCH_RP2040
 struct NciPromise {
     std::atomic<TaskHandle_t> waiting_task{nullptr};
     NciMessage        result;
@@ -84,6 +87,7 @@ struct NciPromise {
 };
 
 // ---------------------------------------------------------------------------
+#endif
 // Main Driver Class
 // ---------------------------------------------------------------------------
 class PN7160_NCI {
@@ -116,11 +120,13 @@ public:
         const NciMessage& cmd, NciMessage& rsp, uint32_t timeout_ms = nci::PN7160_DEFAULT_TIMEOUT_MS);
 
     [[nodiscard]] esp_err_t send_data_packet(const NciMessage& data_pkt);
-    [[nodiscard]] esp_err_t get_event(NciEvent& event, uint32_t timeout_ms = portMAX_DELAY);
+    [[nodiscard]] esp_err_t get_event(NciEvent& event, uint32_t timeout_ms = UINT32_MAX);
 
     [[nodiscard]] uint16_t get_firmware_version() const;
 
+#ifndef ARDUINO_ARCH_RP2040
     void task_runner();
+#endif
 
     [[nodiscard]] bool is_initialized() const { return initialized_.load(); }
     [[nodiscard]] bool tag_in_field()   const { return tag_in_field_.load(); }
@@ -130,6 +136,12 @@ private:
     [[nodiscard]] esp_err_t read_nci_packet(NciMessage& msg, uint32_t timeout_ms);
     [[nodiscard]] esp_err_t write_nci_packet(const NciMessage& msg);
 
+#ifdef ARDUINO_ARCH_RP2040
+    esp_err_t dispatch(const NciMessage& msg);
+    esp_err_t invalidate(esp_err_t error);
+    std::array<NciEvent, 4> pending_{};
+    size_t head_ = 0, count_ = 0;
+#else
     bool try_complete_exchange(const NciMessage& msg);
     void signal_sync_failure(esp_err_t err = ESP_FAIL);
     void update_driver_state(const NciMessage& msg);
@@ -139,19 +151,17 @@ private:
     void handle_core_notification(uint8_t oid, const NciMessage& msg);
     void handle_unsolicited_response(const NciMessage& msg);
 
-    IPN7160Transport& transport_;
-
     TaskHandle_t       task_handle_ = nullptr;
+    NciPromise         promise_{};
+    static constexpr size_t EVENT_QUEUE_SIZE = 20;
+    NciEventRingBuffer<EVENT_QUEUE_SIZE> event_ring_;
+#endif
+    IPN7160Transport& transport_;
     std::atomic<bool>  task_running_{false};
     std::atomic<bool>  initialized_{false};
     std::atomic<bool>  stop_flag_{false};
     std::atomic<bool>  cancelled_{false};
     std::atomic<bool>  tag_in_field_{false};
-
-    NciPromise         promise_{};
-
-    static constexpr size_t EVENT_QUEUE_SIZE = 20;
-    NciEventRingBuffer<EVENT_QUEUE_SIZE> event_ring_;
 
     static constexpr const char* TAG = "PN7160_NCI";
     uint8_t fw_version_[3]{};

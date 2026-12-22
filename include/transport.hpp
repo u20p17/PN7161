@@ -1,8 +1,17 @@
 #pragma once
 
+#ifdef ARDUINO_ARCH_RP2040
+#include <cstdint>
+// Preserve the transport ABI on Arduino-Pico. Timeouts use milliseconds.
+using esp_err_t = int;
+using TickType_t = uint32_t;
+inline constexpr esp_err_t ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_TIMEOUT = -2,
+                           ESP_ERR_INVALID_STATE = -3, ESP_ERR_INVALID_ARG = -4;
+#else
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_err.h"
+#endif
 
 #include <cstddef>
 #include <cstdint>
